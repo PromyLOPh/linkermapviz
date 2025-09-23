@@ -7,7 +7,7 @@ import squarify
 from bokeh.plotting import figure, show, output_file, ColumnDataSource
 from bokeh.models import HoverTool, LabelSet
 from bokeh.models.mappers import CategoricalColorMapper
-from bokeh.palettes import Category10
+from bokeh.palettes import Category20
 from bokeh.layouts import column
 
 class Objectfile:
@@ -101,14 +101,22 @@ def main ():
         groupsize = {}
         for k, g in groupby (sorted (objects, key=lambda x: x.basepath), lambda x: x.basepath):
             groupsize[k] = sum (map (lambda x: x.size, g))
-        objects.sort (reverse=True, key=lambda x: x.size)
+        
+        # Sort by file size (descending), then by object size (descending)
+        objects.sort(reverse=True, key=lambda x: (groupsize[x.basepath], x.size))
+        #if s.section == ".text":
+        #    print(json.dumps(groupsize, indent=3))
+
+        # Sorting the allFiles per groupsize descending too, so the color mapping is consistent
+        allFiles.sort(key=lambda x: groupsize.get(x, 0), reverse=True)
+
         values = list (map (lambda x: x.size, objects))
         totalsize = sum (values)
 
         x = 0
         y = 0
         width = 1000 
-        height = 1000
+        height = 800
         values = squarify.normalize_sizes (values, width, height)
         rects = squarify.squarify(values, x, y, width, height)
         padded_rects = squarify.padded_squarify(values, x, y, width, height)
@@ -125,7 +133,12 @@ def main ():
         files = list (map (lambda x: x.basepath, objects))
         size = list (map (lambda x: x.size, objects))
         children = list (map (lambda x: ','.join (map (lambda x: x[1], x.children)) if x.children else x.section, objects))
-        legend = list (map (lambda x: '{} ({})'.format (x.basepath, groupsize[x.basepath]), objects))
+        legend = [
+            "{} ({} bytes, {:.1f}%)".format(
+                x.basepath, groupsize[x.basepath], 100 * groupsize[x.basepath] / totalsize if totalsize > 0 else 0
+            )
+            for x in objects
+        ]
         source = ColumnDataSource(data=dict(
             left=left,
             top=top,
@@ -147,7 +160,8 @@ def main ():
 
 
         p = figure(title='Linker map for section {} ({} bytes)'.format (s.section, totalsize),
-                plot_width=width, plot_height=height,
+                width=width, height=height,
+                sizing_mode="stretch_width",
                 tools=[hover,'pan','wheel_zoom','box_zoom','reset'],
                 x_range=(0, width), y_range=(0, height))
 
@@ -156,13 +170,13 @@ def main ():
         p.yaxis.visible = False
         p.ygrid.visible = False
 
-        palette = Category10[10]
+        palette = Category20[20] + Category20[20] + Category20[20] + Category20[20]  # 80 colors
         mapper = CategoricalColorMapper (palette=palette, factors=allFiles)
-        p.rect (x='x', y='y', width='width', height='height', source=source, color={'field': 'file', 'transform': mapper}, legend='legend')
+        p.rect (x='x', y='y', width='width', height='height', source=source, color={'field': 'file', 'transform': mapper}, legend_field='legend')
 
         # set up legend, must be done after plotting
-        p.legend.location = "top_left"
-        p.legend.orientation = "horizontal"
+        p.legend.location = "top_right"
+        p.legend.orientation = "vertical"
 
         plots.append (p)
     show (column (*plots, sizing_mode="scale_width"))
